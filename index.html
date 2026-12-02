@@ -80,7 +80,7 @@
   <!-- 許可されていない -->
   <section id="viewDenied" class="card hidden">
     <h2>閲覧が許可されていません</h2>
-    <p>このアカウントでは閲覧できません。利用期限が過ぎたか、停止中の可能性があります。管理者に連絡してください。</p>
+    <p>このアカウントでは閲覧できません。管理者に連絡してください。</p>
   </section>
 
   <!-- 本体 -->
@@ -305,7 +305,6 @@
       const st = await rpc('my_status');
       $('who').textContent = (st && (st.display_name || st.email)) || '';
       if (!st || !st.allowed) { show($('viewDenied'), true); show($('viewMain'), false); return; }
-      if (st.expires_on) $('who').textContent += `（${zText(st.expires_on.replace(/-0?/g, '/'))}まで）`;
       show($('viewDenied'), false); show($('viewMain'), true);
       await initMain();
     } catch (e) {

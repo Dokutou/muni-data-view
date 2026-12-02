@@ -41,7 +41,6 @@
       <dl>
         <dt>ログイン中のアカウント</dt><dd id="who"></dd>
         <dt>できること</dt><dd>介護保険（年報・暫定月報）、人口・将来推計、障害福祉、その他の統計を読むこと。データの変更はできません。</dd>
-        <dt>利用期限</dt><dd id="exp"></dd>
       </dl>
       <button id="btnApprove" type="button">許可する</button>
       <button id="btnDeny" type="button" class="ghost">許可しない</button>
@@ -59,8 +58,6 @@
   const $ = id => document.getElementById(id);
   const show = (id, on) => $(id).classList.toggle('hidden', !on);
   const say = (kind, text) => { const d = document.createElement('div'); d.className = 'msg ' + kind; d.textContent = text; $('msg').replaceChildren(d); };
-  const ZEN = '０１２３４５６７８９';
-  const dLabel = d => d ? `${d.slice(0, 4)}年${(n => n < 10 ? ZEN[n] : n)(Number(d.slice(5, 7)))}月${(n => n < 10 ? ZEN[n] : n)(Number(d.slice(8, 10)))}日まで` : '期限なし';
   const authId = new URLSearchParams(location.search).get('authorization_id');
 
   async function start() {
@@ -70,7 +67,7 @@
     show('vLogin', false);
     const st = await sb.schema('share').rpc('my_status');
     if (st.error || !st.data || !st.data.allowed) {
-      say('bad', 'このアカウントには閲覧の許可がありません（または期限が切れています）。管理者に連絡してください。');
+      say('bad', 'このアカウントには閲覧の許可がありません。管理者に連絡してください。');
       return;
     }
     const { data, error } = await sb.auth.oauth.getAuthorizationDetails(authId);
@@ -78,7 +75,6 @@
     if (!('authorization_id' in data) && data.redirect_url) { location.href = data.redirect_url; return; }
     $('clientName').textContent = (data.client && data.client.name) || 'アプリ';
     $('who').textContent = (st.data.display_name ? st.data.display_name + '（' + st.data.email + '）' : st.data.email);
-    $('exp').textContent = dLabel(st.data.expires_on);
     show('vConsent', true);
   }
 
