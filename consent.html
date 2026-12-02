@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>接続の許可 | 自治体データ閲覧</title>
+<style>
+  body { margin: 0; background: #f6f7f9; color: #1f2933; font-family: "BIZ UDPGothic", "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif; font-size: 15px; line-height: 1.7; }
+  main { max-width: 520px; margin: 32px auto; padding: 0 12px; }
+  .card { background: #fff; border: 1px solid #d9dee5; border-radius: 10px; padding: 18px; }
+  h1 { font-size: 18px; margin: 0 0 10px; }
+  label { display: block; font-size: 13px; color: #5f6b7a; margin: 10px 0 4px; }
+  input { width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid #d9dee5; border-radius: 8px; font: inherit; }
+  button { font: inherit; padding: 10px 16px; border-radius: 8px; border: 1px solid #1f5fa8; background: #1f5fa8; color: #fff; cursor: pointer; margin-top: 14px; }
+  button.ghost { background: #fff; color: #1f5fa8; margin-left: 8px; }
+  button:disabled { opacity: .5; }
+  .msg { padding: 10px 12px; border-radius: 8px; margin-top: 12px; font-size: 14px; }
+  .bad { background: #fde8e7; color: #b42318; }
+  .info { background: #e8f0fa; }
+  .hidden { display: none; }
+  dl { margin: 10px 0; } dt { font-size: 13px; color: #5f6b7a; } dd { margin: 0 0 8px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="card">
+    <h1>自治体データ閲覧への接続</h1>
+
+    <div id="vLogin" class="hidden">
+      <p>Claude などのアプリから接続するために、管理者から伝えられたメールアドレスとパスワードでログインしてください。</p>
+      <label for="email">メールアドレス</label>
+      <input id="email" type="email" autocomplete="username">
+      <label for="pw">パスワード</label>
+      <input id="pw" type="password" autocomplete="current-password">
+      <button id="btnLogin" type="button">ログインする</button>
+    </div>
+
+    <div id="vConsent" class="hidden">
+      <p><strong id="clientName"></strong> が、あなたのアカウントで自治体データベースを<strong>読み取り専用</strong>で参照しようとしています。</p>
+      <dl>
+        <dt>ログイン中のアカウント</dt><dd id="who"></dd>
+        <dt>できること</dt><dd>介護保険（年報・暫定月報）、人口・将来推計、障害福祉、その他の統計を読むこと。データの変更はできません。</dd>
+        <dt>利用期限</dt><dd id="exp"></dd>
+      </dl>
+      <button id="btnApprove" type="button">許可する</button>
+      <button id="btnDeny" type="button" class="ghost">許可しない</button>
+    </div>
+
+    <div id="msg"></div>
+  </div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
+<script>
+(() => {
+  'use strict';
+  const sb = window.supabase.createClient('https://jnpuvxfwijmlmmzxrnau.supabase.co', 'sb_publishable_xJzqTGwTgDwUA34k_KY_GQ_sOqI_jIY',
+    { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
+  const $ = id => document.getElementById(id);
+  const show = (id, on) => $(id).classList.toggle('hidden', !on);
+  const say = (kind, text) => { const d = document.createElement('div'); d.className = 'msg ' + kind; d.textContent = text; $('msg').replaceChildren(d); };
+  const ZEN = '０１２３４５６７８９';
+  const dLabel = d => d ? `${d.slice(0, 4)}年${(n => n < 10 ? ZEN[n] : n)(Number(d.slice(5, 7)))}月${(n => n < 10 ? ZEN[n] : n)(Number(d.slice(8, 10)))}日まで` : '期限なし';
+  const authId = new URLSearchParams(location.search).get('authorization_id');
+
+  async function start() {
+    if (!authId) { say('bad', '接続の要求が見つかりません。Claude の画面から、もう一度接続をやり直してください。'); return; }
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) { show('vLogin', true); return; }
+    show('vLogin', false);
+    const st = await sb.schema('share').rpc('my_status');
+    if (st.error || !st.data || !st.data.allowed) {
+      say('bad', 'このアカウントには閲覧の許可がありません（または期限が切れています）。管理者に連絡してください。');
+      return;
+    }
+    const { data, error } = await sb.auth.oauth.getAuthorizationDetails(authId);
+    if (error || !data) { say('bad', '接続の要求を読み込めませんでした。有効期限が切れている可能性があります。Claude からやり直してください。'); return; }
+    if (!('authorization_id' in data) && data.redirect_url) { location.href = data.redirect_url; return; }
+    $('clientName').textContent = (data.client && data.client.name) || 'アプリ';
+    $('who').textContent = (st.data.display_name ? st.data.display_name + '（' + st.data.email + '）' : st.data.email);
+    $('exp').textContent = dLabel(st.data.expires_on);
+    show('vConsent', true);
+  }
+
+  $('btnLogin').onclick = async () => {
+    const email = $('email').value.trim().toLowerCase(), password = $('pw').value;
+    if (!email || !password) { say('bad', 'メールアドレスとパスワードを入れてください。'); return; }
+    $('btnLogin').disabled = true;
+    const { error } = await sb.auth.signInWithPassword({ email, password });
+    $('btnLogin').disabled = false; $('pw').value = '';
+    if (error) { say('bad', 'メールアドレスかパスワードが違います。'); return; }
+    $('msg').replaceChildren(); start();
+  };
+  $('pw').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnLogin').click(); });
+
+  async function decide(approve) {
+    $('btnApprove').disabled = $('btnDeny').disabled = true;
+    const { data, error } = approve ? await sb.auth.oauth.approveAuthorization(authId) : await sb.auth.oauth.denyAuthorization(authId);
+    if (error || !data) { say('bad', '処理できませんでした。Claude からやり直してください。'); $('btnApprove').disabled = $('btnDeny').disabled = false; return; }
+    say('info', approve ? '許可しました。Claude の画面に戻ります。' : '許可しませんでした。');
+    location.href = data.redirect_url;
+  }
+  $('btnApprove').onclick = () => decide(true);
+  $('btnDeny').onclick = () => decide(false);
+
+  start().catch(() => say('bad', '読み込みに失敗しました。ページを開き直してください。'));
+})();
+</script>
+</body>
+</html>
