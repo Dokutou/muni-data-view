@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>自治体データ閲覧</title>
+<style>
+  :root {
+    --ink: #1f2933; --muted: #5f6b7a; --line: #d9dee5; --bg: #f6f7f9; --card: #ffffff;
+    --accent: #1f5fa8; --accent-weak: #e8f0fa; --warn: #a15c00; --warn-weak: #fff4e0; --bad: #b42318;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: "BIZ UDPGothic", "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
+    font-size: 15px; line-height: 1.6; }
+  header { background: var(--card); border-bottom: 1px solid var(--line); padding: 10px 16px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 17px; margin: 0; }
+  header .who { font-size: 12px; color: var(--muted); text-align: right; }
+  main { max-width: 980px; margin: 0 auto; padding: 12px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-bottom: 12px; }
+  .card h2 { font-size: 16px; margin: 0 0 8px; }
+  .card h3 { font-size: 14px; margin: 14px 0 6px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+  input, select, button { font: inherit; }
+  input[type=email], input[type=text], select { width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  button { padding: 10px 14px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; }
+  button.ghost { background: #fff; color: var(--accent); }
+  button.small { padding: 6px 10px; font-size: 13px; }
+  button:disabled { opacity: .5; cursor: default; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+  @media (max-width: 640px) { .row, .row3 { grid-template-columns: 1fr; } }
+  .tabs { display: flex; gap: 4px; overflow-x: auto; margin: 4px 0 12px; }
+  .tabs button { background: #fff; color: var(--ink); border: 1px solid var(--line); white-space: nowrap; }
+  .tabs button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .note { font-size: 12px; color: var(--muted); }
+  .msg { padding: 10px 12px; border-radius: 8px; margin: 8px 0; font-size: 14px; }
+  .msg.info { background: var(--accent-weak); }
+  .msg.warn { background: var(--warn-weak); color: var(--warn); }
+  .msg.bad { background: #fde8e7; color: var(--bad); }
+  .tbl-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+  th, td { padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { background: #f1f3f6; text-align: left; font-weight: 600; position: sticky; top: 0; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.prov td { color: var(--warn); }
+  .badge { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 10px; background: var(--warn-weak); color: var(--warn); margin-left: 4px; }
+  .toolbar { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 6px 0; }
+  .chart-box { position: relative; height: 260px; margin-top: 10px; }
+  .hidden { display: none !important; }
+  .checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 10px; max-height: 220px; overflow-y: auto;
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px; font-size: 13px; }
+  .checks label { color: var(--ink); font-size: 13px; margin: 0; display: flex; gap: 6px; align-items: center; }
+  footer { max-width: 980px; margin: 0 auto 24px; padding: 0 12px; font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>自治体データ閲覧</h1>
+  <div class="who"><span id="who"></span> <button id="btnOut" class="ghost small hidden">ログアウト</button></div>
+</header>
+
+<main>
+  <!-- ログイン -->
+  <section id="viewLogin" class="card hidden">
+    <h2>ログイン</h2>
+    <p class="note">管理者から伝えられたメールアドレスとパスワードを入れてください。一度ログインすると、この端末では次から開くだけで表示されます。</p>
+    <form id="loginForm" onsubmit="return false">
+      <label for="email">メールアドレス</label>
+      <input id="email" type="email" autocomplete="username" inputmode="email" placeholder="example@gmail.com">
+      <label for="pw" style="margin-top:10px">パスワード</label>
+      <input id="pw" type="password" autocomplete="current-password">
+      <p><button id="btnLogin" type="button">ログインする</button></p>
+    </form>
+    <div id="loginMsg"></div>
+  </section>
+
+  <!-- 許可されていない -->
+  <section id="viewDenied" class="card hidden">
+    <h2>閲覧が許可されていません</h2>
+    <p>このアカウントでは閲覧できません。利用期限が過ぎたか、停止中の可能性があります。管理者に連絡してください。</p>
+  </section>
+
+  <!-- 本体 -->
+  <section id="viewMain" class="hidden">
+    <div class="card">
+      <div class="row">
+        <div><label for="selPref">都道府県</label><select id="selPref"></select></div>
+        <div><label for="selMuni">市区町村</label><select id="selMuni"></select></div>
+      </div>
+    </div>
+
+    <div class="tabs" role="tablist">
+      <button data-tab="kaigo" class="on">介護保険</button>
+      <button data-tab="pop">人口・将来推計</button>
+      <button data-tab="shogai">障害福祉</button>
+      <button data-tab="stats">その他の統計</button>
+      <button data-tab="fresh">データの時点</button>
+    </div>
+
+    <!-- 介護保険 -->
+    <div id="tab-kaigo">
+      <div class="card">
+        <div class="row">
+          <div><label for="selIns">保険者</label><select id="selIns"></select></div>
+          <div><label>&nbsp;</label><span class="note">市区町村を選ぶと、同じ名前の保険者を自動で選びます。広域連合などは手で選んでください。</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>各年10月１日現在（９月分の月報）</h2>
+        <div class="toolbar"><span class="note">最新年で９月分が未公表のときは、直近月の値を表示します。月報の値は<strong>暫定値</strong>です。</span>
+          <button class="ghost small" data-csv="tblOct">CSVで保存</button></div>
+        <div class="tbl-wrap"><table id="tblOct"></table></div>
+        <div class="chart-box"><canvas id="chartOct"></canvas></div>
+      </div>
+      <div class="card">
+        <h2>年報（年度末現在・給付費は年度合計）</h2>
+        <div class="toolbar"><span class="note">介護保険事業状況報告（年報）。被保険者数・認定者数は年度末（３月末）現在。</span>
+          <button class="ghost small" data-csv="tblNenpo">CSVで保存</button></div>
+        <div class="tbl-wrap"><table id="tblNenpo"></table></div>
+      </div>
+      <div class="card">
+        <h2>保険者の比較（年報）</h2>
+        <div class="row">
+          <div><label for="selCmpFy">年度</label><select id="selCmpFy"></select></div>
+          <div><label>&nbsp;</label><button id="btnCmp">選んだ保険者を比べる</button></div>
+        </div>
+        <p class="note">同じ都道府県の保険者から最大10まで選べます。</p>
+        <div id="cmpChecks" class="checks"></div>
+        <div class="toolbar"><span></span><button class="ghost small" data-csv="tblCmp">CSVで保存</button></div>
+        <div class="tbl-wrap"><table id="tblCmp"></table></div>
+      </div>
+    </div>
+
+    <!-- 人口 -->
+    <div id="tab-pop" class="hidden">
+      <div class="card">
+        <h2>国勢調査人口（各年10月１日現在）</h2>
+        <div class="toolbar"><span class="note">国勢調査（不詳補完値）。</span><button class="ghost small" data-csv="tblCensus">CSVで保存</button></div>
+        <div class="tbl-wrap"><table id="tblCensus"></table></div>
+      </div>
+      <div class="card">
+        <h2>将来推計人口</h2>
+        <div class="toolbar"><span class="note">国立社会保障・人口問題研究所『日本の地域別将来推計人口（令和５年推計）』。</span><button class="ghost small" data-csv="tblProj">CSVで保存</button></div>
+        <div class="tbl-wrap"><table id="tblProj"></table></div>
+        <div class="chart-box"><canvas id="chartProj"></canvas></div>
+      </div>
+      <div class="card">
+        <h2>高齢者のいる世帯（国勢調査）</h2>
+        <div class="toolbar"><span></span><button class="ghost small" data-csv="tblHh">CSVで保存</button></div>
+        <div class="tbl-wrap"><table id="tblHh"></table></div>
+      </div>
+    </div>
+
+    <!-- 障害 -->
+    <div id="tab-shogai" class="hidden">
+      <div class="card">
+        <h2>障害福祉の指標</h2>
+        <div class="toolbar"><span class="note">確認済みの値のみ表示しています（計画書から機械抽出した未確認の値は出していません）。</span>
+          <button class="ghost small" data-csv="tblShogai">CSVで保存</button></div>
+        <div class="tbl-wrap"><table id="tblShogai"></table></div>
+      </div>
+      <div class="card">
+        <h2>障害福祉サービスの事業所（WAM オープンデータ）</h2>
+        <div class="toolbar"><span></span><button class="ghost small" data-csv="tblSupply">CSVで保存</button></div>
+        <div class="tbl-wrap"><table id="tblSupply"></table></div>
+      </div>
+    </div>
+
+    <!-- その他の統計 -->
+    <div id="tab-stats" class="hidden">
+      <div class="card">
+        <h2>その他の統計</h2>
+        <div class="row">
+          <div><label for="selInd">指標</label><select id="selInd"></select></div>
+          <div><label>&nbsp;</label><button class="ghost small" data-csv="tblStats">CSVで保存</button></div>
+        </div>
+        <div class="tbl-wrap" style="margin-top:10px"><table id="tblStats"></table></div>
+      </div>
+    </div>
+
+    <!-- データの時点 -->
+    <div id="tab-fresh" class="hidden">
+      <div class="card">
+        <h2>データの時点</h2>
+        <p class="note">データベースに入っている最新の時点と、公表元の最新の時点です。</p>
+        <div class="tbl-wrap"><table id="tblFresh"></table></div>
+      </div>
+    </div>
+  </section>
+
+  <div id="globalMsg"></div>
+</main>
+
+<footer>
+  出所：厚生労働省「介護保険事業状況報告」（年報・月報）、総務省「国勢調査」、国立社会保障・人口問題研究所「日本の地域別将来推計人口」、独立行政法人福祉医療機構 WAM オープンデータ ほか。月報の値は暫定値です。外部の資料に使うときは、公表元の数値で確かめてください。
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+(() => {
+  'use strict';
+  // 公開用の鍵（ブラウザに置く前提の鍵）。守りはデータベース側の権限で行っている。
+  const SUPABASE_URL = 'https://jnpuvxfwijmlmmzxrnau.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_xJzqTGwTgDwUA34k_KY_GQ_sOqI_jIY';
+  const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+    db: { schema: 'share' },
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
+  });
+
+  // ---------- 表記 ----------
+  const ZEN = '０１２３４５６７８９';
+  const z1 = s => (/^\d$/.test(String(s)) ? ZEN[Number(s)] : String(s));          // １桁は全角
+  const zText = s => String(s).replace(/(^|[^\d.,])(\d)(?![\d.,])/g, (m, p, d) => p + ZEN[Number(d)]); // 文中の１桁を全角に
+  const num = v => (v === null || v === undefined || v === '' ? null : Number(v));
+  const fInt = v => { const n = num(v); return n === null || !isFinite(n) ? '—' : z1(Math.round(n).toLocaleString('ja-JP')); };
+  const fPct = (a, b) => { const x = num(a), y = num(b); return x === null || !y ? '—' : (x / y * 100).toFixed(1) + '％'; };
+  const fPctVal = v => { const n = num(v); return n === null ? '—' : n.toFixed(1) + '％'; };
+  const fVal = (v, unit) => {
+    const n = num(v); if (n === null || !isFinite(n)) return '—';
+    if (unit && /%|％|率/.test(unit)) return n.toFixed(1);
+    if (Number.isInteger(n)) return fInt(n);
+    return n.toLocaleString('ja-JP', { maximumFractionDigits: 2 });
+  };
+  const ymLabel = ym => { const [y, m] = ym.split('-'); return `${y}年${z1(Number(m))}月`; };
+  const fyLabel = fy => { const r = fy - 2018; return `${fy}年度（${fy <= 2018 ? '平成' + (fy - 1988) : '令和' + (r === 1 ? '元' : z1(r))}年度）`; };
+  const dLabel = d => { if (!d || !/^\d{4}-\d{2}-\d{2}/.test(d)) return d || ''; return `${d.slice(0, 4)}年${z1(Number(d.slice(5, 7)))}月${z1(Number(d.slice(8, 10)))}日`; };
+  const jst = ts => { if (!ts) return '—'; const d = new Date(ts); return d.toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' JST'; };
+
+  // ---------- 小道具 ----------
+  const $ = id => document.getElementById(id);
+  const show = (el, on) => el.classList.toggle('hidden', !on);
+  function msg(target, kind, text) { const d = document.createElement('div'); d.className = 'msg ' + kind; d.textContent = text; target.replaceChildren(d); }
+  function store(k, v) { try { localStorage.setItem('share.' + k, v); } catch (e) {} }
+  function load(k) { try { return localStorage.getItem('share.' + k); } catch (e) { return null; } }
+
+  // 表を描く。cols = [{h:見出し, n:数値列か, f:行→表示文字, raw:行→CSV用の値}]
+  function renderTable(tbl, cols, rows, rowClass) {
+    const thead = document.createElement('thead'); const trh = document.createElement('tr');
+    cols.forEach(c => { const th = document.createElement('th'); th.textContent = c.h; if (c.n) th.className = 'n'; trh.appendChild(th); });
+    thead.appendChild(trh);
+    const tbody = document.createElement('tbody');
+    if (!rows.length) { const tr = document.createElement('tr'); const td = document.createElement('td'); td.colSpan = cols.length; td.textContent = 'データがありません'; td.className = 'note'; tr.appendChild(td); tbody.appendChild(tr); }
+    rows.forEach(r => {
+      const tr = document.createElement('tr'); if (rowClass) { const k = rowClass(r); if (k) tr.className = k; }
+      cols.forEach(c => { const td = document.createElement('td'); td.textContent = c.f(r); if (c.n) td.className = 'n'; tr.appendChild(td); });
+      tbody.appendChild(tr);
+    });
+    tbl.replaceChildren(thead, tbody);
+    tbl._csv = [cols.map(c => c.h)].concat(rows.map(r => cols.map(c => (c.raw ? c.raw(r) : c.f(r)))));
+  }
+  function downloadCsv(tblId) {
+    const t = $(tblId); if (!t || !t._csv) return;
+    const esc = v => { const s = v === null || v === undefined ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    const text = '﻿' + t._csv.map(r => r.map(esc).join(',')).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
+    a.download = `${tblId}_${state.muniName || ''}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  document.addEventListener('click', e => { const b = e.target.closest('[data-csv]'); if (b) downloadCsv(b.dataset.csv); });
+
+  async function rpc(name, args) {
+    const { data, error } = await sb.rpc(name, args || {});
+    if (error) throw error;
+    return data;
+  }
+
+  const charts = {};
+  function drawChart(id, cfg) { if (charts[id]) charts[id].destroy(); charts[id] = new Chart($(id), cfg); }
+
+  // ---------- 状態 ----------
+  const state = { munis: [], insurers: [], pref: null, muni: null, muniName: '', insKey: null, tab: 'kaigo', statsRows: [], shogaiCat: null, stale: 0 };
+
+  // ---------- ログイン ----------
+  async function doLogin() {
+    const email = $('email').value.trim().toLowerCase();
+    const password = $('pw').value;
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || !password) { msg($('loginMsg'), 'bad', 'メールアドレスとパスワードを入れてください。'); return; }
+    $('btnLogin').disabled = true;
+    const { error } = await sb.auth.signInWithPassword({ email, password });
+    $('btnLogin').disabled = false;
+    if (error) { msg($('loginMsg'), 'bad', 'メールアドレスかパスワードが違います。'); return; }
+    store('email', email); $('pw').value = '';
+  }
+  $('btnLogin').onclick = doLogin;
+  $('pw').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+  $('btnOut').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+
+  sb.auth.onAuthStateChange((ev, session) => { if (ev === 'SIGNED_IN' || ev === 'INITIAL_SESSION' || ev === 'SIGNED_OUT') route(session); });
+
+  let routed = null;
+  async function route(session) {
+    const key = session ? session.user.id : 'none';
+    if (routed === key) return; routed = key;
+    if (!session) {
+      show($('viewLogin'), true); show($('viewMain'), false); show($('viewDenied'), false); show($('btnOut'), false); $('who').textContent = '';
+      const e = load('email'); if (e) $('email').value = e;
+      return;
+    }
+    show($('viewLogin'), false); show($('btnOut'), true);
+    try {
+      const st = await rpc('my_status');
+      $('who').textContent = (st && (st.display_name || st.email)) || '';
+      if (!st || !st.allowed) { show($('viewDenied'), true); show($('viewMain'), false); return; }
+      if (st.expires_on) $('who').textContent += `（${zText(st.expires_on.replace(/-0?/g, '/'))}まで）`;
+      show($('viewDenied'), false); show($('viewMain'), true);
+      await initMain();
+    } catch (e) {
+      msg($('globalMsg'), 'bad', '読み込みに失敗しました。通信状態を確かめて、ページを開き直してください。');
+    }
+  }
+
+  // ---------- 本体 ----------
+  async function initMain() {
+    if (state.munis.length) return;
+    const [munis, ins] = await Promise.all([rpc('list_munis'), rpc('list_insurers')]);
+    state.munis = munis || []; state.insurers = (ins || []).filter(r => r.area_level === 'insurer');
+    const prefs = []; state.munis.forEach(m => { if (!prefs.includes(m.pref_name)) prefs.push(m.pref_name); });
+    fillSelect($('selPref'), prefs.map(p => [p, p]));
+    const fys = []; for (let y = 2024; y >= 2018; y--) fys.push([String(y), fyLabel(y)]);
+    fillSelect($('selCmpFy'), fys);
+    const savedPref = load('pref'); const savedMuni = load('muni');
+    $('selPref').value = prefs.includes(savedPref) ? savedPref : (prefs.includes('岡山県') ? '岡山県' : prefs[0]);
+    onPref(savedMuni);
+    loadFresh();
+  }
+  function fillSelect(sel, pairs) {
+    sel.replaceChildren(...pairs.map(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; return o; }));
+  }
+  function onPref(preferMuni) {
+    state.pref = $('selPref').value; store('pref', state.pref);
+    const ms = state.munis.filter(m => m.pref_name === state.pref);
+    fillSelect($('selMuni'), ms.map(m => [m.muni_code, m.muni_name]));
+    if (preferMuni && ms.some(m => m.muni_code === preferMuni)) $('selMuni').value = preferMuni;
+    const insList = state.insurers.filter(i => i.pref_name === state.pref);
+    fillSelect($('selIns'), insList.map(i => [i.area_key, i.insurer_name]));
+    const box = $('cmpChecks'); box.replaceChildren();
+    insList.forEach(i => {
+      const l = document.createElement('label'); const c = document.createElement('input'); c.type = 'checkbox'; c.value = i.area_key;
+      c.onchange = () => { const on = box.querySelectorAll('input:checked'); if (on.length > 10) { c.checked = false; } };
+      l.append(c, document.createTextNode(i.insurer_name)); box.appendChild(l);
+    });
+    onMuni();
+  }
+  function onMuni() {
+    state.muni = $('selMuni').value; store('muni', state.muni);
+    const m = state.munis.find(x => x.muni_code === state.muni); state.muniName = m ? m.muni_name : '';
+    const k = `${state.pref}|${state.muniName}`;
+    if (state.insurers.some(i => i.area_key === k)) $('selIns').value = k;
+    state.insKey = $('selIns').value;
+    refresh();
+  }
+  $('selPref').onchange = () => onPref(null);
+  $('selMuni').onchange = onMuni;
+  $('selIns').onchange = () => { state.insKey = $('selIns').value; loadKaigo(); };
+  $('selInd').onchange = renderStats;
+  $('btnCmp').onclick = loadCompare;
+
+  document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+    document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+    state.tab = b.dataset.tab;
+    ['kaigo', 'pop', 'shogai', 'stats', 'fresh'].forEach(t => show($('tab-' + t), t === state.tab));
+    refresh();
+  });
+
+  const loaded = {};
+  function refresh() {
+    const key = state.tab + ':' + state.muni + ':' + state.insKey;
+    if (loaded[state.tab] === key) return; loaded[state.tab] = key;
+    ({ kaigo: loadKaigo, pop: loadPop, shogai: loadShogai, stats: loadStats, fresh: loadFresh })[state.tab]();
+  }
+  async function guard(fn) {
+    try { $('globalMsg').replaceChildren(); await fn(); }
+    catch (e) { msg($('globalMsg'), 'bad', '読み込みに失敗しました。時間をおいてもう一度お試しください。'); }
+  }
+
+  // 介護保険
+  function loadKaigo() {
+    return guard(async () => {
+      if (!state.insKey) return;
+      loaded.kaigo = 'kaigo:' + state.muni + ':' + state.insKey;
+      const [mon, nen] = await Promise.all([rpc('kaigo_monthly', { p_area_key: state.insKey }), rpc('kaigo_nenpo', { p_area_key: state.insKey })]);
+      const months = mon || [];
+      // 各年９月分。最新年に９月分がなければ直近月
+      const byYear = {};
+      months.forEach(r => { const y = r.year_month.slice(0, 4); if (r.year_month.endsWith('-09')) byYear[y] = r; });
+      const last = months[months.length - 1];
+      if (last && !byYear[last.year_month.slice(0, 4)]) byYear[last.year_month.slice(0, 4)] = last;
+      const oct = Object.keys(byYear).sort().map(y => byYear[y]);
+      const octCols = [
+        { h: '時点', f: r => (r.year_month.endsWith('-09') ? `${r.year_month.slice(0, 4)}年10月１日現在` : `${ymLabel(r.year_month)}末現在（最新）`), raw: r => r.year_month },
+        { h: '第１号被保険者数（人）', n: 1, f: r => fInt(r.ins_total), raw: r => r.ins_total },
+        { h: '65〜74歳（人）', n: 1, f: r => fInt(r.ins_6574), raw: r => r.ins_6574 },
+        { h: '75歳以上（人）', n: 1, f: r => fInt(sum(r.ins_7584, r.ins_85p)), raw: r => sum(r.ins_7584, r.ins_85p) },
+        { h: '認定者数（人）', n: 1, f: r => fInt(r.cert_total), raw: r => r.cert_total },
+        { h: 'うち第１号（人）', n: 1, f: r => fInt(r.cert_1go), raw: r => r.cert_1go },
+        { h: '認定率（％）', n: 1, f: r => fPct(r.cert_1go, r.ins_total), raw: r => ratio(r.cert_1go, r.ins_total) },
+        { h: '要介護３〜５の割合（％）', n: 1, f: r => fPct(sum(r.cert_k3, r.cert_k4, r.cert_k5), r.cert_total), raw: r => ratio(sum(r.cert_k3, r.cert_k4, r.cert_k5), r.cert_total) },
+        { h: '給付費 月額（千円）', n: 1, f: r => fInt(r.kyufu_total), raw: r => r.kyufu_total }
+      ];
+      renderTable($('tblOct'), octCols, oct, () => 'prov');
+      drawChart('chartOct', {
+        data: {
+          labels: oct.map(r => r.year_month.endsWith('-09') ? r.year_month.slice(0, 4) : ymLabel(r.year_month)),
+          datasets: [
+            { type: 'bar', label: '第１号認定者数（人）', data: oct.map(r => num(r.cert_1go)), yAxisID: 'y', backgroundColor: 'rgba(31,95,168,.25)', borderColor: '#1f5fa8', borderWidth: 1 },
+            { type: 'line', label: '認定率（％）', data: oct.map(r => ratio(r.cert_1go, r.ins_total)), yAxisID: 'y1', borderColor: '#a15c00', backgroundColor: '#a15c00', tension: 0 }
+          ]
+        },
+        options: chartOpts('人', '％')
+      });
+      const nCols = [
+        { h: '年度', f: r => fyLabel(r.fy), raw: r => r.fy },
+        { h: '第１号被保険者数（人）', n: 1, f: r => fInt(r.ins_total), raw: r => r.ins_total },
+        { h: '認定者数（人）', n: 1, f: r => fInt(r.cert_total), raw: r => r.cert_total },
+        { h: 'うち第１号（人）', n: 1, f: r => fInt(r.cert_1go), raw: r => r.cert_1go },
+        { h: '認定率（％）', n: 1, f: r => fPct(r.cert_1go, r.ins_total), raw: r => ratio(r.cert_1go, r.ins_total) },
+        { h: '給付費 年間（千円）', n: 1, f: r => fInt(r.kyufu_total), raw: r => r.kyufu_total },
+        { h: 'うち居宅（千円）', n: 1, f: r => fInt(r.kyufu_home), raw: r => r.kyufu_home },
+        { h: 'うち地域密着（千円）', n: 1, f: r => fInt(r.kyufu_chiiki), raw: r => r.kyufu_chiiki },
+        { h: 'うち施設（千円）', n: 1, f: r => fInt(r.kyufu_facility), raw: r => r.kyufu_facility }
+      ];
+      renderTable($('tblNenpo'), nCols, nen || []);
+    });
+  }
+  function sum(...xs) { const v = xs.map(num); return v.some(x => x === null) ? null : v.reduce((a, b) => a + b, 0); }
+  function ratio(a, b) { const x = num(a), y = num(b); return x === null || !y ? null : Math.round(x / y * 1000) / 10; }
+  function chartOpts(u1, u2) {
+    return {
+      responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { position: 'bottom' } },
+      scales: {
+        y: { position: 'left', title: { display: true, text: u1 }, ticks: { callback: v => Number(v).toLocaleString('ja-JP') } },
+        y1: { position: 'right', title: { display: true, text: u2 }, grid: { drawOnChartArea: false }, ticks: { callback: v => Number(v).toFixed(1) } }
+      }
+    };
+  }
+  function loadCompare() {
+    return guard(async () => {
+      const keys = [...$('cmpChecks').querySelectorAll('input:checked')].map(c => c.value).slice(0, 10);
+      if (!keys.length) { msg($('globalMsg'), 'warn', '比べる保険者を１つ以上選んでください。'); return; }
+      const fy = Number($('selCmpFy').value);
+      const rows = await rpc('kaigo_compare', { p_area_keys: keys, p_fy: fy });
+      renderTable($('tblCmp'), [
+        { h: '保険者', f: r => r.insurer_name },
+        { h: '第１号被保険者数（人）', n: 1, f: r => fInt(r.ins_total), raw: r => r.ins_total },
+        { h: '第１号認定者数（人）', n: 1, f: r => fInt(r.cert_1go), raw: r => r.cert_1go },
+        { h: '認定率（％）', n: 1, f: r => fPct(r.cert_1go, r.ins_total), raw: r => ratio(r.cert_1go, r.ins_total) },
+        { h: '給付費 年間（千円）', n: 1, f: r => fInt(r.kyufu_total), raw: r => r.kyufu_total },
+        { h: '第１号１人あたり給付費 年間（千円）', n: 1, f: r => (num(r.ins_total) ? (num(r.kyufu_total) / num(r.ins_total)).toFixed(1) : '—'), raw: r => (num(r.ins_total) ? Math.round(num(r.kyufu_total) / num(r.ins_total) * 10) / 10 : null) }
+      ], rows || []);
+    });
+  }
+
+  // 人口
+  function loadPop() {
+    return guard(async () => {
+      const [pop, proj, hh] = await Promise.all([rpc('population', { p_muni_code: state.muni }), rpc('pop_projection', { p_muni_code: state.muni }), rpc('households', { p_muni_code: state.muni })]);
+      const tot = {}; (pop || []).filter(r => r.sex === 'total').forEach(r => { (tot[r.year] = tot[r.year] || {})[r.age_group] = r.count; });
+      const cRows = Object.keys(tot).sort().filter(y => tot[y]['00'] != null).map(y => ({ year: Number(y), t: tot[y] }));
+      renderTable($('tblCensus'), [
+        { h: '年', f: r => `${r.year}年`, raw: r => r.year },
+        { h: '総人口（人）', n: 1, f: r => fInt(r.t['00']), raw: r => r.t['00'] },
+        { h: '15歳未満（人）', n: 1, f: r => fInt(r.t.R1), raw: r => r.t.R1 },
+        { h: '15〜64歳（人）', n: 1, f: r => fInt(r.t.R2), raw: r => r.t.R2 },
+        { h: '65歳以上（人）', n: 1, f: r => fInt(r.t.R3), raw: r => r.t.R3 },
+        { h: '75歳以上（人）', n: 1, f: r => fInt(r.t.R4), raw: r => r.t.R4 },
+        { h: '高齢化率（％）', n: 1, f: r => fPct(r.t.R3, r.t['00']), raw: r => ratio(r.t.R3, r.t['00']) },
+        { h: '75歳以上の割合（％）', n: 1, f: r => fPct(r.t.R4, r.t['00']), raw: r => ratio(r.t.R4, r.t['00']) }
+      ], cRows);
+      const p = {}; (proj || []).filter(r => r.sex === 'total').forEach(r => { (p[r.year] = p[r.year] || {})[r.age_label] = r.value; });
+      const pRows = Object.keys(p).sort().map(y => ({ year: Number(y), t: p[y] }));
+      renderTable($('tblProj'), [
+        { h: '年', f: r => `${r.year}年`, raw: r => r.year },
+        { h: '総人口（人）', n: 1, f: r => fInt(r.t['総数']), raw: r => r.t['総数'] },
+        { h: '65歳以上（人）', n: 1, f: r => fInt(r.t['65歳以上']), raw: r => r.t['65歳以上'] },
+        { h: '75歳以上（人）', n: 1, f: r => fInt(r.t['75歳以上']), raw: r => r.t['75歳以上'] },
+        { h: '高齢化率（％）', n: 1, f: r => fPct(r.t['65歳以上'], r.t['総数']), raw: r => ratio(r.t['65歳以上'], r.t['総数']) },
+        { h: '75歳以上の割合（％）', n: 1, f: r => fPct(r.t['75歳以上'], r.t['総数']), raw: r => ratio(r.t['75歳以上'], r.t['総数']) }
+      ], pRows);
+      drawChart('chartProj', {
+        data: {
+          labels: pRows.map(r => String(r.year)),
+          datasets: [
+            { type: 'bar', label: '総人口（人）', data: pRows.map(r => num(r.t['総数'])), yAxisID: 'y', backgroundColor: 'rgba(31,95,168,.25)', borderColor: '#1f5fa8', borderWidth: 1 },
+            { type: 'line', label: '高齢化率（％）', data: pRows.map(r => ratio(r.t['65歳以上'], r.t['総数'])), yAxisID: 'y1', borderColor: '#a15c00', backgroundColor: '#a15c00' },
+            { type: 'line', label: '75歳以上の割合（％）', data: pRows.map(r => ratio(r.t['75歳以上'], r.t['総数'])), yAxisID: 'y1', borderColor: '#5f6b7a', backgroundColor: '#5f6b7a', borderDash: [4, 4] }
+          ]
+        },
+        options: chartOpts('人', '％')
+      });
+      renderTable($('tblHh'), [
+        { h: '年', f: r => `${r.year}年`, raw: r => r.year },
+        { h: '一般世帯数', n: 1, f: r => fInt(r.total_hh), raw: r => r.total_hh },
+        { h: '65歳以上のいる世帯', n: 1, f: r => fInt(r.elderly_hh), raw: r => r.elderly_hh },
+        { h: '高齢単身世帯', n: 1, f: r => fInt(r.elderly_alone), raw: r => r.elderly_alone },
+        { h: '高齢夫婦世帯', n: 1, f: r => fInt(r.elderly_couple), raw: r => r.elderly_couple },
+        { h: '65歳以上のいる世帯の割合（％）', n: 1, f: r => fPctVal(r.elderly_hh_rate), raw: r => r.elderly_hh_rate },
+        { h: '高齢単身世帯の割合（％）', n: 1, f: r => fPctVal(r.elderly_alone_rate), raw: r => r.elderly_alone_rate }
+      ], hh || []);
+    });
+  }
+
+  // 障害福祉
+  const KIND = { mhlw_survey: '国の調査', muni_actual: '市町村の実績', plan: '計画書' };
+  function loadShogai() {
+    return guard(async () => {
+      if (!state.shogaiCat) state.shogaiCat = await rpc('shogai_catalog');
+      const cat = state.shogaiCat || {}; const ind = {}; const svc = {};
+      (cat.indicators || []).forEach(i => ind[i.indicator_code] = i); (cat.services || []).forEach(s => svc[s.service_code] = s);
+      const [vals, sup] = await Promise.all([rpc('shogai_values', { p_muni_code: state.muni }), rpc('shogai_supply', { p_muni_code: state.muni })]);
+      renderTable($('tblShogai'), [
+        { h: '指標', f: r => (ind[r.indicator_code] ? ind[r.indicator_code].indicator_name : r.indicator_code) },
+        { h: 'サービス', f: r => (r.service_code ? (svc[r.service_code] ? svc[r.service_code].service_name : r.service_code) : '') },
+        { h: '年度', f: r => (r.fiscal_year ? `${r.fiscal_year}年度` : dLabel(r.as_of)), raw: r => r.fiscal_year || r.as_of },
+        { h: '値', n: 1, f: r => fVal(r.value, r.unit), raw: r => r.value },
+        { h: '単位', f: r => r.unit || '' },
+        { h: '出所', f: r => KIND[r.source_kind] || r.source_kind || '' }
+      ], vals || []);
+      renderTable($('tblSupply'), [
+        { h: 'サービス', f: r => r.service_name },
+        { h: '時点', f: r => dLabel(r.as_of), raw: r => r.as_of },
+        { h: '事業所数', n: 1, f: r => fInt(r.n_jigyosho), raw: r => r.n_jigyosho },
+        { h: '定員', n: 1, f: r => (r.has_capacity ? fInt(r.capacity_total) : '—'), raw: r => r.capacity_total },
+        { h: '人口10万人あたり事業所数', n: 1, f: r => (num(r.n_per_100k) === null ? '—' : num(r.n_per_100k).toFixed(1)), raw: r => r.n_per_100k }
+      ], sup || []);
+    });
+  }
+
+  // その他の統計
+  function loadStats() {
+    return guard(async () => {
+      state.statsRows = (await rpc('stats_values', { p_muni_code: state.muni })) || [];
+      const names = []; state.statsRows.forEach(r => { const k = r.indicator_code; if (!names.some(n => n[0] === k)) names.push([k, r.indicator_name || k]); });
+      names.sort((a, b) => a[1].localeCompare(b[1], 'ja'));
+      const prev = $('selInd').value; fillSelect($('selInd'), names);
+      if (names.some(n => n[0] === prev)) $('selInd').value = prev;
+      renderStats();
+    });
+  }
+  function renderStats() {
+    const code = $('selInd').value;
+    const rows = state.statsRows.filter(r => r.indicator_code === code);
+    renderTable($('tblStats'), [
+      { h: '時点', f: r => r.period || '' },
+      { h: '性別', f: r => ({ total: '総数', m: '男', f: '女', male: '男', female: '女' }[r.sex] || r.sex || '') },
+      { h: '区分', f: r => r.age_group || '' },
+      { h: '値', n: 1, f: r => fVal(r.value, r.unit), raw: r => r.value },
+      { h: '単位', f: r => r.unit || '' },
+      { h: '出所', f: r => r.source_id || '' }
+    ], rows);
+  }
+
+  // データの時点
+  const SRC = { kaigo_report: '介護保険事業状況報告（月報）', kaigo_mart: '介護 集計表', kaigo_metrics: '介護 指標', kaigo_completeness: '介護 取込の完全性', vital_metrics: '人口動態統計 指標', vital_obs: '人口動態統計 明細' };
+  function loadFresh() {
+    return guard(async () => {
+      const rows = (await rpc('data_freshness')) || [];
+      renderTable($('tblFresh'), [
+        { h: 'データ', f: r => SRC[r.source] || r.source },
+        { h: 'データベースの最新', f: r => (r.db_latest && /^\d{4}-\d{2}$/.test(r.db_latest) ? ymLabel(r.db_latest) : (r.db_latest || '—')) },
+        { h: '公表元の最新', f: r => (r.upstream_latest && /^\d{4}-\d{2}$/.test(r.upstream_latest) ? ymLabel(r.upstream_latest) : (r.upstream_latest || '—')) },
+        { h: '状態', f: r => (r.status === 'ok' ? '最新' : (r.status || '')) },
+        { h: '確認日時', f: r => jst(r.checked_at) }
+      ], rows);
+    });
+  }
+})();
+</script>
+</body>
+</html>
